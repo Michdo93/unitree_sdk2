@@ -28,6 +28,18 @@ if(yaml-cpp_FOUND)
         add_executable(g1_dual_arm_example low_level/g1_dual_arm_example.cpp)
         target_link_libraries(g1_dual_arm_example PRIVATE unitree_sdk2 yaml-cpp)
         target_compile_definitions(g1_dual_arm_example PUBLIC BLIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/low_level/behavior_lib/")
+        
+        add_executable(g1_fight_pose_example low_level/g1_fight_pose_example.cpp)
+        target_link_libraries(g1_fight_pose_example PRIVATE unitree_sdk2 yaml-cpp)
+        target_compile_definitions(g1_fight_pose_example PUBLIC BLIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/low_level/behavior_lib/")
+        
+        add_executable(g1_fight_pose_interactive low_level/g1_fight_pose_interactive.cpp)
+        target_link_libraries(g1_fight_pose_interactive PRIVATE unitree_sdk2 yaml-cpp)
+        target_compile_definitions(g1_fight_pose_interactive PUBLIC BLIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/low_level/behavior_lib/")
+        
+        add_executable(g1_pose_editor low_level/g1_pose_editor.cpp)
+        target_link_libraries(g1_pose_editor PRIVATE unitree_sdk2 yaml-cpp)
+        target_compile_definitions(g1_pose_editor PUBLIC BLIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/low_level/behavior_lib/")
     else()
         message(STATUS "yaml-cpp version ${yaml-cpp_VERSION} is too old, skipping build of g1_dual_arm_example.")
     endif()
