@@ -20,6 +20,9 @@ target_link_libraries(g1_locked_standing unitree_sdk2)
 add_executable(g1_operation_control high_level/g1_operation_control.cpp)
 target_link_libraries(g1_operation_control unitree_sdk2)
 
+add_executable(g1_status_check high_level/g1_status_check.cpp)
+target_link_libraries(g1_status_check unitree_sdk2)
+
 add_executable(g1_ankle_swing_example low_level/g1_ankle_swing_example.cpp)
 target_link_libraries(g1_ankle_swing_example unitree_sdk2)
 
@@ -49,6 +52,10 @@ if(yaml-cpp_FOUND)
         add_executable(g1_pose_editor low_level/g1_pose_editor.cpp)
         target_link_libraries(g1_pose_editor PRIVATE unitree_sdk2 yaml-cpp)
         target_compile_definitions(g1_pose_editor PUBLIC BLIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/low_level/behavior_lib/")
+        
+        add_executable(g1_fight_pose_balanced low_level/g1_fight_pose_balanced.cpp)
+        target_link_libraries(g1_fight_pose_balanced PRIVATE unitree_sdk2 yaml-cpp)
+        target_compile_definitions(g1_fight_pose_balanced PUBLIC BLIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/low_level/behavior_lib/")
     else()
         message(STATUS "yaml-cpp version ${yaml-cpp_VERSION} is too old, skipping build of g1_dual_arm_example.")
     endif()
