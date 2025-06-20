@@ -11,6 +11,15 @@ target_link_libraries(g1_arm7_sdk_dds_example unitree_sdk2)
 add_executable(g1_arm_action_example high_level/g1_arm_action_example.cpp)
 target_link_libraries(g1_arm_action_example unitree_sdk2)
 
+add_executable(g1_damping_mode high_level/g1_damping_mode.cpp)
+target_link_libraries(g1_damping_mode unitree_sdk2)
+
+add_executable(g1_locked_standing high_level/g1_locked_standing.cpp)
+target_link_libraries(g1_locked_standing unitree_sdk2)
+
+add_executable(g1_operation_control high_level/g1_operation_control.cpp)
+target_link_libraries(g1_operation_control unitree_sdk2)
+
 add_executable(g1_ankle_swing_example low_level/g1_ankle_swing_example.cpp)
 target_link_libraries(g1_ankle_swing_example unitree_sdk2)
 
