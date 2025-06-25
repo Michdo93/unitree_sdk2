@@ -200,7 +200,7 @@ class G1LookRightExample {
         mode_machine_(0),
         movement_complete_(false),
         initial_waist_position_(0.0),
-        target_waist_position_(-0.6),  // Move waist right (positive)
+        target_waist_position_(-0.8),  // Move waist right (positive)
         initial_right_elbow_position_(0.0),
         target_right_elbow_position_(-0.4) {  // Raise right elbow
     
