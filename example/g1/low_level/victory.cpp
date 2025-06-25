@@ -214,14 +214,14 @@ class G1VictoryExample {
  private:
   double time_;
   double control_dt_;           // [2ms]
-  double stage1_duration_;      // [1.0 s] - move to victory pose 1
-  double stage2_duration_;      // [0.5 s] - hold victory pose 1
-  double stage3_duration_;      // [0.5 s] - move to victory pose 2
-  double stage4_duration_;      // [0.5 s] - hold victory pose 2
+  double initial_move_duration_; // [2.0 s] - initial move to victory pose 1 (longer)
+  double loop_pose1_duration_;  // [0.3 s] - move to victory pose 1 in loops
+  double loop_pose2_duration_;  // [0.3 s] - move to victory pose 2 in loops
   double exit_duration_;        // [2.0 s] - move to zero pose
   int max_cycles_;              // [5] - number of victory cycles
   int current_cycle_;
   bool sequence_complete_;
+  bool initial_complete_;
   PRorAB mode_;
   uint8_t mode_machine_;
 
@@ -239,14 +239,14 @@ class G1VictoryExample {
   G1VictoryExample(std::string networkInterface)
       : time_(0.0),
         control_dt_(0.002),
-        stage1_duration_(3.0),        // Move to victory pose 1
-        stage2_duration_(0.1),        // Hold victory pose 1
-        stage3_duration_(0.3),        // Move to victory pose 2
-        stage4_duration_(0.1),        // Hold victory pose 2
+        initial_move_duration_(2.0),  // Initial move to victory pose 1 (longer)
+        loop_pose1_duration_(0.3),    // Move to victory pose 1 in loops
+        loop_pose2_duration_(0.3),    // Move to victory pose 2 in loops
         exit_duration_(2.0),          // Move to zero pose
         max_cycles_(5),               // Total number of cycles
         current_cycle_(0),
         sequence_complete_(false),
+        initial_complete_(false),
         mode_(PR),
         mode_machine_(0) {
     ChannelFactory::Instance()->Init(0, networkInterface);
@@ -399,10 +399,8 @@ class G1VictoryExample {
         motor_command_tmp.kp.at(i) = GetMotorKp(G1MotorType[i]);
         motor_command_tmp.kd.at(i) = GetMotorKd(G1MotorType[i]);
         
-        // Set non-arm joints to zero
-        if (i < LeftShoulderPitch) {
-          motor_command_tmp.q_target.at(i) = 0.0;
-        }
+        // Set all joints to current position (hold position) - keeps legs limp
+        motor_command_tmp.q_target.at(i) = ms->q.at(i);
       }
       
       // Check if sequence is complete
@@ -410,24 +408,11 @@ class G1VictoryExample {
         return;
       }
       
-      // Calculate cycle progress
-      double single_cycle_time = stage1_duration_ + stage2_duration_ + stage3_duration_ + stage4_duration_;
-      double total_victory_time = single_cycle_time * max_cycles_;
-      
-      if (time_ < total_victory_time) {
-        // Still in victory cycles
-        double cycle_time = fmod(time_, single_cycle_time);
-        int new_cycle = (int)(time_ / single_cycle_time);
-        
-        // Check if we entered a new cycle
-        if (new_cycle > current_cycle_) {
-          current_cycle_ = new_cycle;
-          std::cout << "Starting victory cycle " << (current_cycle_ + 1) << "/" << max_cycles_ << std::endl;
-        }
-        
-        if (cycle_time < stage1_duration_) {
-          // [Stage 1]: Move to victory pose 1
-          double ratio = std::clamp(cycle_time / stage1_duration_, 0.0, 1.0);
+      // Phase 1: Initial move to Victory Pose 1 (longer duration)
+      if (!initial_complete_) {
+        if (time_ < initial_move_duration_) {
+          // [Initial Phase]: Move to victory pose 1 (slow)
+          double ratio = std::clamp(time_ / initial_move_duration_, 0.0, 1.0);
           
           setArmTargets(motor_command_tmp,
                        interpolate(ms->q.at(LeftShoulderPitch), VictoryPose1::left_shoulder_pitch, ratio),
@@ -445,87 +430,118 @@ class G1VictoryExample {
                        interpolate(ms->q.at(RightWristPitch), VictoryPose1::right_wrist_pitch, ratio),
                        interpolate(ms->q.at(RightWristYaw), VictoryPose1::right_wrist_yaw, ratio));
           
-        } else if (cycle_time < stage1_duration_ + stage2_duration_) {
-          // [Stage 2]: Hold victory pose 1
-          setArmTargets(motor_command_tmp,
-                       VictoryPose1::left_shoulder_pitch, VictoryPose1::left_shoulder_roll, VictoryPose1::left_shoulder_yaw,
-                       VictoryPose1::left_elbow, VictoryPose1::left_wrist_roll, VictoryPose1::left_wrist_pitch, VictoryPose1::left_wrist_yaw,
-                       VictoryPose1::right_shoulder_pitch, VictoryPose1::right_shoulder_roll, VictoryPose1::right_shoulder_yaw,
-                       VictoryPose1::right_elbow, VictoryPose1::right_wrist_roll, VictoryPose1::right_wrist_pitch, VictoryPose1::right_wrist_yaw);
+          if (time_ < 0.1) {
+            std::cout << "Initial Phase: Moving to Victory Pose 1 (slow movement)..." << std::endl;
+          }
+        } else {
+          // Initial movement complete
+          initial_complete_ = true;
+          std::cout << "Initial movement complete! Starting fast victory loops..." << std::endl;
+        }
+      } else {
+        // Phase 2: Fast loops between Victory Pose 1 and Victory Pose 2
+        double loop_start_time = initial_move_duration_;
+        double single_loop_time = loop_pose1_duration_ + loop_pose2_duration_;
+        double total_loop_time = single_loop_time * max_cycles_;
+        double loop_elapsed_time = time_ - loop_start_time;
+        
+        if (loop_elapsed_time < total_loop_time) {
+          // Still in victory loops
+          double loop_time = fmod(loop_elapsed_time, single_loop_time);
+          int new_cycle = (int)(loop_elapsed_time / single_loop_time);
           
-        } else if (cycle_time < stage1_duration_ + stage2_duration_ + stage3_duration_) {
-          // [Stage 3]: Move to victory pose 2
-          double stage_time = cycle_time - stage1_duration_ - stage2_duration_;
-          double ratio = std::clamp(stage_time / stage3_duration_, 0.0, 1.0);
+          // Check if we entered a new cycle
+          if (new_cycle > current_cycle_) {
+            current_cycle_ = new_cycle;
+            std::cout << "Starting victory loop " << (current_cycle_ + 1) << "/" << max_cycles_ << std::endl;
+          }
+          
+          if (loop_time < loop_pose1_duration_) {
+            // [Loop Phase A]: Move to victory pose 1 (fast)
+            double ratio = std::clamp(loop_time / loop_pose1_duration_, 0.0, 1.0);
+            
+            setArmTargets(motor_command_tmp,
+                         interpolate(VictoryPose2::left_shoulder_pitch, VictoryPose1::left_shoulder_pitch, ratio),
+                         interpolate(VictoryPose2::left_shoulder_roll, VictoryPose1::left_shoulder_roll, ratio),
+                         interpolate(VictoryPose2::left_shoulder_yaw, VictoryPose1::left_shoulder_yaw, ratio),
+                         interpolate(VictoryPose2::left_elbow, VictoryPose1::left_elbow, ratio),
+                         interpolate(VictoryPose2::left_wrist_roll, VictoryPose1::left_wrist_roll, ratio),
+                         interpolate(VictoryPose2::left_wrist_pitch, VictoryPose1::left_wrist_pitch, ratio),
+                         interpolate(VictoryPose2::left_wrist_yaw, VictoryPose1::left_wrist_yaw, ratio),
+                         interpolate(VictoryPose2::right_shoulder_pitch, VictoryPose1::right_shoulder_pitch, ratio),
+                         interpolate(VictoryPose2::right_shoulder_roll, VictoryPose1::right_shoulder_roll, ratio),
+                         interpolate(VictoryPose2::right_shoulder_yaw, VictoryPose1::right_shoulder_yaw, ratio),
+                         interpolate(VictoryPose2::right_elbow, VictoryPose1::right_elbow, ratio),
+                         interpolate(VictoryPose2::right_wrist_roll, VictoryPose1::right_wrist_roll, ratio),
+                         interpolate(VictoryPose2::right_wrist_pitch, VictoryPose1::right_wrist_pitch, ratio),
+                         interpolate(VictoryPose2::right_wrist_yaw, VictoryPose1::right_wrist_yaw, ratio));
+            
+          } else {
+            // [Loop Phase B]: Move to victory pose 2 (fast)
+            double stage_time = loop_time - loop_pose1_duration_;
+            double ratio = std::clamp(stage_time / loop_pose2_duration_, 0.0, 1.0);
+            
+            setArmTargets(motor_command_tmp,
+                         interpolate(VictoryPose1::left_shoulder_pitch, VictoryPose2::left_shoulder_pitch, ratio),
+                         interpolate(VictoryPose1::left_shoulder_roll, VictoryPose2::left_shoulder_roll, ratio),
+                         interpolate(VictoryPose1::left_shoulder_yaw, VictoryPose2::left_shoulder_yaw, ratio),
+                         interpolate(VictoryPose1::left_elbow, VictoryPose2::left_elbow, ratio),
+                         interpolate(VictoryPose1::left_wrist_roll, VictoryPose2::left_wrist_roll, ratio),
+                         interpolate(VictoryPose1::left_wrist_pitch, VictoryPose2::left_wrist_pitch, ratio),
+                         interpolate(VictoryPose1::left_wrist_yaw, VictoryPose2::left_wrist_yaw, ratio),
+                         interpolate(VictoryPose1::right_shoulder_pitch, VictoryPose2::right_shoulder_pitch, ratio),
+                         interpolate(VictoryPose1::right_shoulder_roll, VictoryPose2::right_shoulder_roll, ratio),
+                         interpolate(VictoryPose1::right_shoulder_yaw, VictoryPose2::right_shoulder_yaw, ratio),
+                         interpolate(VictoryPose1::right_elbow, VictoryPose2::right_elbow, ratio),
+                         interpolate(VictoryPose1::right_wrist_roll, VictoryPose2::right_wrist_roll, ratio),
+                         interpolate(VictoryPose1::right_wrist_pitch, VictoryPose2::right_wrist_pitch, ratio),
+                         interpolate(VictoryPose1::right_wrist_yaw, VictoryPose2::right_wrist_yaw, ratio));
+          }
+          
+        } else if (loop_elapsed_time < total_loop_time + exit_duration_) {
+          // Phase 3: Exit sequence - move to zero pose
+          if (!sequence_complete_) {
+            std::cout << "All victory loops complete! Moving to zero pose..." << std::endl;
+          }
+          
+          double exit_time = loop_elapsed_time - total_loop_time;
+          double ratio = std::clamp(exit_time / exit_duration_, 0.0, 1.0);
           
           setArmTargets(motor_command_tmp,
-                       interpolate(VictoryPose1::left_shoulder_pitch, VictoryPose2::left_shoulder_pitch, ratio),
-                       interpolate(VictoryPose1::left_shoulder_roll, VictoryPose2::left_shoulder_roll, ratio),
-                       interpolate(VictoryPose1::left_shoulder_yaw, VictoryPose2::left_shoulder_yaw, ratio),
-                       interpolate(VictoryPose1::left_elbow, VictoryPose2::left_elbow, ratio),
-                       interpolate(VictoryPose1::left_wrist_roll, VictoryPose2::left_wrist_roll, ratio),
-                       interpolate(VictoryPose1::left_wrist_pitch, VictoryPose2::left_wrist_pitch, ratio),
-                       interpolate(VictoryPose1::left_wrist_yaw, VictoryPose2::left_wrist_yaw, ratio),
-                       interpolate(VictoryPose1::right_shoulder_pitch, VictoryPose2::right_shoulder_pitch, ratio),
-                       interpolate(VictoryPose1::right_shoulder_roll, VictoryPose2::right_shoulder_roll, ratio),
-                       interpolate(VictoryPose1::right_shoulder_yaw, VictoryPose2::right_shoulder_yaw, ratio),
-                       interpolate(VictoryPose1::right_elbow, VictoryPose2::right_elbow, ratio),
-                       interpolate(VictoryPose1::right_wrist_roll, VictoryPose2::right_wrist_roll, ratio),
-                       interpolate(VictoryPose1::right_wrist_pitch, VictoryPose2::right_wrist_pitch, ratio),
-                       interpolate(VictoryPose1::right_wrist_yaw, VictoryPose2::right_wrist_yaw, ratio));
+                       interpolate(VictoryPose2::left_shoulder_pitch, ZeroPose::left_shoulder_pitch, ratio),
+                       interpolate(VictoryPose2::left_shoulder_roll, ZeroPose::left_shoulder_roll, ratio),
+                       interpolate(VictoryPose2::left_shoulder_yaw, ZeroPose::left_shoulder_yaw, ratio),
+                       interpolate(VictoryPose2::left_elbow, ZeroPose::left_elbow, ratio),
+                       interpolate(VictoryPose2::left_wrist_roll, ZeroPose::left_wrist_roll, ratio),
+                       interpolate(VictoryPose2::left_wrist_pitch, ZeroPose::left_wrist_pitch, ratio),
+                       interpolate(VictoryPose2::left_wrist_yaw, ZeroPose::left_wrist_yaw, ratio),
+                       interpolate(VictoryPose2::right_shoulder_pitch, ZeroPose::right_shoulder_pitch, ratio),
+                       interpolate(VictoryPose2::right_shoulder_roll, ZeroPose::right_shoulder_roll, ratio),
+                       interpolate(VictoryPose2::right_shoulder_yaw, ZeroPose::right_shoulder_yaw, ratio),
+                       interpolate(VictoryPose2::right_elbow, ZeroPose::right_elbow, ratio),
+                       interpolate(VictoryPose2::right_wrist_roll, ZeroPose::right_wrist_roll, ratio),
+                       interpolate(VictoryPose2::right_wrist_pitch, ZeroPose::right_wrist_pitch, ratio),
+                       interpolate(VictoryPose2::right_wrist_yaw, ZeroPose::right_wrist_yaw, ratio));
           
         } else {
-          // [Stage 4]: Hold victory pose 2
-          setArmTargets(motor_command_tmp,
-                       VictoryPose2::left_shoulder_pitch, VictoryPose2::left_shoulder_roll, VictoryPose2::left_shoulder_yaw,
-                       VictoryPose2::left_elbow, VictoryPose2::left_wrist_roll, VictoryPose2::left_wrist_pitch, VictoryPose2::left_wrist_yaw,
-                       VictoryPose2::right_shoulder_pitch, VictoryPose2::right_shoulder_roll, VictoryPose2::right_shoulder_yaw,
-                       VictoryPose2::right_elbow, VictoryPose2::right_wrist_roll, VictoryPose2::right_wrist_pitch, VictoryPose2::right_wrist_yaw);
-        }
-        
-      } else if (time_ < total_victory_time + exit_duration_) {
-        // [Exit Phase]: Move to zero pose
-        if (!sequence_complete_) {
-          std::cout << "All victory cycles complete! Moving to zero pose..." << std::endl;
-        }
-        
-        double exit_time = time_ - total_victory_time;
-        double ratio = std::clamp(exit_time / exit_duration_, 0.0, 1.0);
-        
-        setArmTargets(motor_command_tmp,
-                     interpolate(VictoryPose2::left_shoulder_pitch, ZeroPose::left_shoulder_pitch, ratio),
-                     interpolate(VictoryPose2::left_shoulder_roll, ZeroPose::left_shoulder_roll, ratio),
-                     interpolate(VictoryPose2::left_shoulder_yaw, ZeroPose::left_shoulder_yaw, ratio),
-                     interpolate(VictoryPose2::left_elbow, ZeroPose::left_elbow, ratio),
-                     interpolate(VictoryPose2::left_wrist_roll, ZeroPose::left_wrist_roll, ratio),
-                     interpolate(VictoryPose2::left_wrist_pitch, ZeroPose::left_wrist_pitch, ratio),
-                     interpolate(VictoryPose2::left_wrist_yaw, ZeroPose::left_wrist_yaw, ratio),
-                     interpolate(VictoryPose2::right_shoulder_pitch, ZeroPose::right_shoulder_pitch, ratio),
-                     interpolate(VictoryPose2::right_shoulder_roll, ZeroPose::right_shoulder_roll, ratio),
-                     interpolate(VictoryPose2::right_shoulder_yaw, ZeroPose::right_shoulder_yaw, ratio),
-                     interpolate(VictoryPose2::right_elbow, ZeroPose::right_elbow, ratio),
-                     interpolate(VictoryPose2::right_wrist_roll, ZeroPose::right_wrist_roll, ratio),
-                     interpolate(VictoryPose2::right_wrist_pitch, ZeroPose::right_wrist_pitch, ratio),
-                     interpolate(VictoryPose2::right_wrist_yaw, ZeroPose::right_wrist_yaw, ratio));
-        
-      } else {
-        // [Final]: Hold zero pose and exit
-        if (!sequence_complete_) {
-          std::cout << "Victory sequence complete! Arms at zero position. Exiting..." << std::endl;
-          sequence_complete_ = true;
-          
-          // Final zero pose
-          setArmTargets(motor_command_tmp,
-                       ZeroPose::left_shoulder_pitch, ZeroPose::left_shoulder_roll, ZeroPose::left_shoulder_yaw,
-                       ZeroPose::left_elbow, ZeroPose::left_wrist_roll, ZeroPose::left_wrist_pitch, ZeroPose::left_wrist_yaw,
-                       ZeroPose::right_shoulder_pitch, ZeroPose::right_shoulder_roll, ZeroPose::right_shoulder_yaw,
-                       ZeroPose::right_elbow, ZeroPose::right_wrist_roll, ZeroPose::right_wrist_pitch, ZeroPose::right_wrist_yaw);
-          
-          motor_command_buffer_.SetData(motor_command_tmp);
-          
-          // Exit after a brief delay
-          sleep(1);
-          exit(0);
+          // Final: Hold zero pose and exit
+          if (!sequence_complete_) {
+            std::cout << "Victory sequence complete! Arms at zero position. Exiting..." << std::endl;
+            sequence_complete_ = true;
+            
+            // Final zero pose
+            setArmTargets(motor_command_tmp,
+                         ZeroPose::left_shoulder_pitch, ZeroPose::left_shoulder_roll, ZeroPose::left_shoulder_yaw,
+                         ZeroPose::left_elbow, ZeroPose::left_wrist_roll, ZeroPose::left_wrist_pitch, ZeroPose::left_wrist_yaw,
+                         ZeroPose::right_shoulder_pitch, ZeroPose::right_shoulder_roll, ZeroPose::right_shoulder_yaw,
+                         ZeroPose::right_elbow, ZeroPose::right_wrist_roll, ZeroPose::right_wrist_pitch, ZeroPose::right_wrist_yaw);
+            
+            motor_command_buffer_.SetData(motor_command_tmp);
+            
+            // Exit after a brief delay
+            sleep(1);
+            exit(0);
+          }
         }
       }
 

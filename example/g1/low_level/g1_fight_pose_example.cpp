@@ -417,10 +417,8 @@ class G1FightExample {
         motor_command_tmp.kp.at(i) = GetMotorKp(G1MotorType[i]);
         motor_command_tmp.kd.at(i) = GetMotorKd(G1MotorType[i]);
         
-        // Set non-arm joints to zero
-        if (i < LeftShoulderPitch) {
-          motor_command_tmp.q_target.at(i) = 0.0;
-        }
+        // Set all joints to current position (hold position) - keeps legs limp
+        motor_command_tmp.q_target.at(i) = ms->q.at(i);
       }
       
       // Direct cycling phases: Fight Guard -> Punch Ready -> Punch Extended -> Fight Guard -> Pause
