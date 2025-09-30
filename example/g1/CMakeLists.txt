@@ -5,6 +5,9 @@ target_link_libraries(g1_loco_client unitree_sdk2)
 add_executable(g1_arm5_sdk_dds_example high_level/g1_arm5_sdk_dds_example.cpp)
 target_link_libraries(g1_arm5_sdk_dds_example unitree_sdk2)
 
+add_executable(g1_fight_pose_arm_sdk_example high_level/g1_fight_pose_arm_sdk_example.cpp)
+target_link_libraries(g1_fight_pose_arm_sdk_example unitree_sdk2)
+
 add_executable(g1_arm7_sdk_dds_example high_level/g1_arm7_sdk_dds_example.cpp)
 target_link_libraries(g1_arm7_sdk_dds_example unitree_sdk2)
 
