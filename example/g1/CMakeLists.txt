@@ -8,6 +8,12 @@ target_link_libraries(g1_arm5_sdk_dds_example unitree_sdk2)
 add_executable(g1_fight_pose_arm_sdk_example high_level/g1_fight_pose_arm_sdk_example.cpp)
 target_link_libraries(g1_fight_pose_arm_sdk_example unitree_sdk2)
 
+add_executable(g1_fight_pose_arm_sdk_tunable high_level/g1_fight_pose_arm_sdk_tunable.cpp)
+target_link_libraries(g1_fight_pose_arm_sdk_tunable unitree_sdk2)
+
+add_executable(g1_arm_pose_tuner high_level/g1_arm_pose_tuner.cpp)
+target_link_libraries(g1_arm_pose_tuner unitree_sdk2)
+
 add_executable(g1_arm7_sdk_dds_example high_level/g1_arm7_sdk_dds_example.cpp)
 target_link_libraries(g1_arm7_sdk_dds_example unitree_sdk2)
 
@@ -90,3 +96,9 @@ if(yaml-cpp_FOUND)
         message(STATUS "yaml-cpp version ${yaml-cpp_VERSION} is too old, skipping build of g1_dual_arm_example.")
     endif()
 endif()
+
+add_executable(g1_simple_pose_test high_level/g1_simple_pose_test.cpp)
+target_link_libraries(g1_simple_pose_test unitree_sdk2)
+
+add_executable(g1_simple_pose_test_auto high_level/g1_simple_pose_test_auto.cpp)
+target_link_libraries(g1_simple_pose_test_auto unitree_sdk2)

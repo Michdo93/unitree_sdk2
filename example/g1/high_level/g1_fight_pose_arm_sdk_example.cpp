@@ -149,15 +149,13 @@ int main(int argc, char const *argv[]) {
         memcpy( &state_msg, s, sizeof( unitree_hg::msg::dds_::LowState_ ) );
   }, 1);
 
-  std::array<JointIndex, 14> arm_joints = {
+  std::array<JointIndex, 10> arm_joints = {
       JointIndex::kLeftShoulderPitch,  JointIndex::kLeftShoulderRoll,
       JointIndex::kLeftShoulderYaw,    JointIndex::kLeftElbowPitch,
-      JointIndex::kLeftElbowRoll,      JointIndex::kLeftWristPitch,
-      JointIndex::kLeftWristYaw,
+      JointIndex::kLeftElbowRoll,
       JointIndex::kRightShoulderPitch, JointIndex::kRightShoulderRoll,
       JointIndex::kRightShoulderYaw,   JointIndex::kRightElbowPitch,
-      JointIndex::kRightElbowRoll,     JointIndex::kRightWristPitch,
-      JointIndex::kRightWristYaw};
+      JointIndex::kRightElbowRoll};
 
   float weight = 0.f;
   float weight_rate = 0.2f;
@@ -175,48 +173,41 @@ int main(int argc, char const *argv[]) {
   auto sleep_time =
       std::chrono::milliseconds(static_cast<int>(control_dt / 0.001f));
 
-  std::array<float, 14> init_pos{0, 0, 0, 0, 0, 0, 0,
-                                 0, 0, 0, 0, 0, 0, 0};
+  std::array<float, 10> init_pos{0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
   // Fight pose target positions
-  std::array<float, 14> fight_pose_target = {
+  std::array<float, 10> fight_pose_target = {
       FightPose::left_shoulder_pitch, FightPose::left_shoulder_roll,
       FightPose::left_shoulder_yaw, FightPose::left_elbow,
-      FightPose::left_wrist_roll, FightPose::left_wrist_pitch,
-      FightPose::left_wrist_yaw,
+      FightPose::left_wrist_roll,
       FightPose::right_shoulder_pitch, FightPose::right_shoulder_roll,
       FightPose::right_shoulder_yaw, FightPose::right_elbow,
-      FightPose::right_wrist_roll, FightPose::right_wrist_pitch,
-      FightPose::right_wrist_yaw};
+      FightPose::right_wrist_roll};
 
   // Punch ready pose target positions
-  std::array<float, 14> punch_ready_target = {
+  std::array<float, 10> punch_ready_target = {
       PunchReadyPose::left_shoulder_pitch, PunchReadyPose::left_shoulder_roll,
       PunchReadyPose::left_shoulder_yaw, PunchReadyPose::left_elbow,
-      PunchReadyPose::left_wrist_roll, PunchReadyPose::left_wrist_pitch,
-      PunchReadyPose::left_wrist_yaw,
+      PunchReadyPose::left_wrist_roll,
       PunchReadyPose::right_shoulder_pitch, PunchReadyPose::right_shoulder_roll,
       PunchReadyPose::right_shoulder_yaw, PunchReadyPose::right_elbow,
-      PunchReadyPose::right_wrist_roll, PunchReadyPose::right_wrist_pitch,
-      PunchReadyPose::right_wrist_yaw};
+      PunchReadyPose::right_wrist_roll};
 
   // Punch pose target positions
-  std::array<float, 14> punch_pose_target = {
+  std::array<float, 10> punch_pose_target = {
       PunchPose::left_shoulder_pitch, PunchPose::left_shoulder_roll,
       PunchPose::left_shoulder_yaw, PunchPose::left_elbow,
-      PunchPose::left_wrist_roll, PunchPose::left_wrist_pitch,
-      PunchPose::left_wrist_yaw,
+      PunchPose::left_wrist_roll,
       PunchPose::right_shoulder_pitch, PunchPose::right_shoulder_roll,
       PunchPose::right_shoulder_yaw, PunchPose::right_elbow,
-      PunchPose::right_wrist_roll, PunchPose::right_wrist_pitch,
-      PunchPose::right_wrist_yaw};
+      PunchPose::right_wrist_roll};
 
   // wait for init
   std::cout << "Press ENTER to init arms ..." << std::endl;
   std::cin.get();
 
   // get current joint position
-  std::array<float, 14> current_jpos{};
+  std::array<float, 10> current_jpos{};
   std::cout << "Current joint position: ";
   for (int i = 0; i < arm_joints.size(); ++i) {
     current_jpos.at(i) = state_msg.motor_state().at(arm_joints.at(i)).q();
@@ -261,7 +252,7 @@ int main(int argc, char const *argv[]) {
   std::cout << "Starting fight sequence!" << std::endl;
   std::cout << "Sequence: Fight Guard -> Punch Ready -> Punch Extended -> Fight Guard (repeats)" << std::endl;
 
-  std::array<float, 14> current_jpos_des{};
+  std::array<float, 10> current_jpos_des{};
   
   // Movement durations
   float stage1_duration = 2.0f;  // Move to fight pose
@@ -281,7 +272,7 @@ int main(int argc, char const *argv[]) {
     float time = step * control_dt;
     float cycle_time = fmod(time, total_cycle_time);
     
-    std::array<float, 14> target_pos;
+    std::array<float, 10> target_pos;
     
     if (cycle_time < stage1_duration) {
       // Stage 1: Move to fight pose
