@@ -59,20 +59,20 @@ enum JointIndex {
 // Fight pose joint angles (in radians)
 struct FightPose {
   // Left arm - defensive guard position
-  static constexpr float left_shoulder_pitch = -0.9f;
-  static constexpr float left_shoulder_roll = 0.2f;
-  static constexpr float left_shoulder_yaw = -0.1f;
-  static constexpr float left_elbow = -0.4f;
-  static constexpr float left_wrist_roll = -0.5f;
+  static constexpr float left_shoulder_pitch = -0.922f;
+  static constexpr float left_shoulder_roll = 0.235f;
+  static constexpr float left_shoulder_yaw = -0.102f;
+  static constexpr float left_elbow = -0.504f;
+  static constexpr float left_wrist_roll = -0.357f;
   static constexpr float left_wrist_pitch = 0.0f;
   static constexpr float left_wrist_yaw = 0.0f;
   
   // Right arm - ready to punch position
-  static constexpr float right_shoulder_pitch = -0.7f;
-  static constexpr float right_shoulder_roll = -0.2f;
-  static constexpr float right_shoulder_yaw = 0.0f;
-  static constexpr float right_elbow = -0.2f;
-  static constexpr float right_wrist_roll = 0.5f;
+  static constexpr float right_shoulder_pitch = -0.568f;
+  static constexpr float right_shoulder_roll = -0.150f;
+  static constexpr float right_shoulder_yaw = 0.109f;
+  static constexpr float right_elbow = -0.550f;
+  static constexpr float right_wrist_roll = 0.008f;
   static constexpr float right_wrist_pitch = 0.0f;
   static constexpr float right_wrist_yaw = 0.0f;
 };
@@ -80,20 +80,20 @@ struct FightPose {
 // Punch ready pose (pre-punch position)
 struct PunchReadyPose {
   // Left arm - defensive guard position
-  static constexpr float left_shoulder_pitch = -0.9f;
-  static constexpr float left_shoulder_roll = 0.2f;
-  static constexpr float left_shoulder_yaw = -0.1f;
-  static constexpr float left_elbow = -0.4f;
-  static constexpr float left_wrist_roll = -0.5f;
+  static constexpr float left_shoulder_pitch = -0.925f;
+  static constexpr float left_shoulder_roll = 0.235f;
+  static constexpr float left_shoulder_yaw = -0.102f;
+  static constexpr float left_elbow = -0.504f;
+  static constexpr float left_wrist_roll = -0.357f;
   static constexpr float left_wrist_pitch = 0.0f;
   static constexpr float left_wrist_yaw = 0.0f;
   
   // Right arm - ready to punch position
-  static constexpr float right_shoulder_pitch = 0.3f;
-  static constexpr float right_shoulder_roll = -0.7f;
-  static constexpr float right_shoulder_yaw = 0.0f;
-  static constexpr float right_elbow = -0.2f;
-  static constexpr float right_wrist_roll = 0.5f;
+  static constexpr float right_shoulder_pitch = 1.101f;
+  static constexpr float right_shoulder_roll = -0.334f;
+  static constexpr float right_shoulder_yaw = 0.018f;
+  static constexpr float right_elbow = -0.722f;
+  static constexpr float right_wrist_roll = 0.815f;
   static constexpr float right_wrist_pitch = 0.0f;
   static constexpr float right_wrist_yaw = 0.0f;
 };
@@ -110,11 +110,11 @@ struct PunchPose {
   static constexpr float left_wrist_yaw = FightPose::left_wrist_yaw;
   
   // Right arm - extended punch
-  static constexpr float right_shoulder_pitch = -1.3f;
-  static constexpr float right_shoulder_roll = -0.3f;
-  static constexpr float right_shoulder_yaw = 0.0f;
-  static constexpr float right_elbow = 0.9f;
-  static constexpr float right_wrist_roll = -0.9f;
+  static constexpr float right_shoulder_pitch = -1.547f;
+  static constexpr float right_shoulder_roll = -0.263f;
+  static constexpr float right_shoulder_yaw = 0.024f;
+  static constexpr float right_elbow = 1.251f;
+  static constexpr float right_wrist_roll = -1.233f;
   static constexpr float right_wrist_pitch = 0.0f;
   static constexpr float right_wrist_yaw = 0.0f;
 };
