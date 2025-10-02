@@ -1,32 +1,56 @@
-#include <yaml-cpp/yaml.h>
+/**
+ * @file g1_pose_editor.cpp
+ * @brief Real-time pose editor for Unitree G1 humanoid robot arm control
+ * 
+ * This program provides an interactive pose editing system that:
+ * 1. Creates and monitors a YAML configuration file (current_pose.yaml)
+ * 2. Reloads configuration automatically when the file changes
+ * 3. Smoothly transitions to new poses or joint angle adjustments
+ * 4. Supports predefined poses (zero, fight_guard, punch_ready, punch_extended)
+ * 5. Allows custom pose creation and real-time tweaking
+ * 
+ * The robot continuously monitors the config file and smoothly animates
+ * to any changes, making it easy to create and fine-tune arm poses.
+ * 
+ * USAGE:
+ * 1. Run the program (it creates current_pose.yaml if not present)
+ * 2. Edit current_pose.yaml in a text editor
+ * 3. Save the file - robot immediately transitions to the new pose
+ * 4. Iterate on joint angles until you achieve desired pose
+ */
 
-#include <cmath>
-#include <memory>
-#include <mutex>
-#include <shared_mutex>
-#include <fstream>
-#include <iostream>
-#include <filesystem>
-#include <thread>
-#include <chrono>
+#include <yaml-cpp/yaml.h>       // For YAML configuration file parsing
 
-// DDS
-#include <unitree/robot/channel/channel_publisher.hpp>
-#include <unitree/robot/channel/channel_subscriber.hpp>
+#include <cmath>                  // For mathematical functions
+#include <memory>                 // For smart pointers (shared_ptr)
+#include <mutex>                  // For thread synchronization
+#include <shared_mutex>           // For read-write locks on shared data
+#include <fstream>                // For file I/O operations
+#include <iostream>               // For console I/O
+#include <filesystem>             // For file timestamp monitoring
+#include <thread>                 // For sleep operations
+#include <chrono>                 // For time-based operations
 
-// IDL
-#include <unitree/idl/hg/LowCmd_.hpp>
-#include <unitree/idl/hg/LowState_.hpp>
+// DDS (Data Distribution Service) - middleware for real-time communication
+#include <unitree/robot/channel/channel_publisher.hpp>   // DDS publisher interface
+#include <unitree/robot/channel/channel_subscriber.hpp>  // DDS subscriber interface
 
+// IDL (Interface Definition Language) - message type definitions
+#include <unitree/idl/hg/LowCmd_.hpp>    // Low-level command messages
+#include <unitree/idl/hg/LowState_.hpp>  // Low-level state messages
+
+// Motion switcher client for deactivating built-in motion services
 #include <unitree/robot/b2/motion_switcher/motion_switcher_client.hpp>
 using namespace unitree::robot::b2;
 
-static const std::string HG_CMD_TOPIC = "rt/lowcmd";
-static const std::string HG_STATE_TOPIC = "rt/lowstate";
+// DDS topic names for low-level robot communication
+static const std::string HG_CMD_TOPIC = "rt/lowcmd";      ///< Topic for sending low-level motor commands
+static const std::string HG_STATE_TOPIC = "rt/lowstate";  ///< Topic for receiving robot state feedback
 
 using namespace unitree::common;
 using namespace unitree::robot;
 
+/// Total number of controllable motors on the G1 humanoid robot
 const int G1_NUM_MOTOR = 29;
 
 template <typename T>
@@ -104,29 +128,47 @@ enum G1JointValidIndex {
   RightWristYaw = 28
 };
 
-// Single pose configuration
+/**
+ * @struct ArmPose
+ * @brief Complete arm pose configuration for both arms (14 joints total)
+ * 
+ * Contains target joint angles for all 14 arm joints:
+ * - Left arm: 7 DOF (shoulder pitch/roll/yaw, elbow, wrist roll/pitch/yaw)
+ * - Right arm: 7 DOF (shoulder pitch/roll/yaw, elbow, wrist roll/pitch/yaw)
+ * 
+ * All angles are in radians. Default initialization is zero pose (arms at sides).
+ */
 struct ArmPose {
-  double left_shoulder_pitch = 0.0;
-  double left_shoulder_roll = 0.0;
-  double left_shoulder_yaw = 0.0;
-  double left_elbow = 0.0;
-  double left_wrist_roll = 0.0;
-  double left_wrist_pitch = 0.0;
-  double left_wrist_yaw = 0.0;
+  double left_shoulder_pitch = 0.0;   ///< Left shoulder pitch - arm up(negative)/down(positive)
+  double left_shoulder_roll = 0.0;    ///< Left shoulder roll - arm out(positive)/in(negative)
+  double left_shoulder_yaw = 0.0;     ///< Left shoulder yaw - internal rotation
+  double left_elbow = 0.0;            ///< Left elbow pitch - bend(negative)
+  double left_wrist_roll = 0.0;       ///< Left wrist roll - twist
+  double left_wrist_pitch = 0.0;      ///< Left wrist pitch - up/down
+  double left_wrist_yaw = 0.0;        ///< Left wrist yaw - side rotation
   
-  double right_shoulder_pitch = 0.0;
-  double right_shoulder_roll = 0.0;
-  double right_shoulder_yaw = 0.0;
-  double right_elbow = 0.0;
-  double right_wrist_roll = 0.0;
-  double right_wrist_pitch = 0.0;
-  double right_wrist_yaw = 0.0;
+  double right_shoulder_pitch = 0.0;  ///< Right shoulder pitch - arm up(negative)/down(positive)
+  double right_shoulder_roll = 0.0;   ///< Right shoulder roll - arm out(negative)/in(positive)
+  double right_shoulder_yaw = 0.0;    ///< Right shoulder yaw - internal rotation
+  double right_elbow = 0.0;           ///< Right elbow pitch - bend(negative)
+  double right_wrist_roll = 0.0;      ///< Right wrist roll - twist
+  double right_wrist_pitch = 0.0;     ///< Right wrist pitch - up/down
+  double right_wrist_yaw = 0.0;       ///< Right wrist yaw - side rotation
 };
 
+/**
+ * @struct EditorConfig
+ * @brief Configuration loaded from YAML file
+ * 
+ * Stores the current state of the pose editor including:
+ * - Pose name identifier for switching between predefined poses
+ * - Current joint angle values for both arms
+ * - Transition timing for smooth motion
+ */
 struct EditorConfig {
-  std::string current_pose_name = "zero";
-  ArmPose current_pose;
-  double transition_time = 1.0;  // Time to transition to pose (3x faster: 3.0 -> 1.0)
+  std::string current_pose_name = "zero";  ///< Name of active pose ("zero", "fight_guard", "punch_ready", "punch_extended", "custom")
+  ArmPose current_pose;                    ///< Current target arm pose (14 joint angles)
+  double transition_time = 1.0;            ///< Duration for transitioning to new pose (seconds)
 };
 
 inline uint32_t Crc32Core(uint32_t *ptr, uint32_t len) {
@@ -177,6 +219,22 @@ float GetMotorKd(MotorType type) {
   }
 }
 
+/**
+ * @class G1PoseEditor
+ * @brief Real-time pose editor with YAML configuration file monitoring
+ * 
+ * This class manages:
+ * - YAML configuration file creation and monitoring
+ * - Automatic reload when config file is modified
+ * - Smooth transitions between poses using interpolation
+ * - Predefined pose library (zero, fight_guard, punch_ready, punch_extended)
+ * - DDS communication (publishing commands, subscribing to state)
+ * - Thread-safe data buffers for motor and IMU state
+ * - Control loop running at 500Hz (2ms period)
+ * 
+ * The editor checks for config file changes every ~100ms and initiates
+ * smooth transitions when changes are detected.
+ */
 class G1PoseEditor {
  private:
   double time_;
@@ -264,6 +322,15 @@ class G1PoseEditor {
     printInstructions();
   }
   
+  /**
+   * @brief Print usage instructions to console
+   * 
+   * Displays:
+   * - How to edit the configuration file
+   * - Available predefined poses
+   * - How to create custom poses
+   * - Real-time adjustment workflow
+   */
   void printInstructions() {
     std::cout << "\n=== INSTRUCTIONS ===" << std::endl;
     std::cout << "1. Edit " << config_file_path_ << " to adjust current pose" << std::endl;
@@ -278,6 +345,17 @@ class G1PoseEditor {
     std::cout << "===================\n" << std::endl;
   }
   
+  /**
+   * @brief Create initial YAML configuration file if it doesn't exist
+   * 
+   * Creates a well-documented YAML file with:
+   * - Available pose names
+   * - Transition time parameter
+   * - All 14 arm joint angles initialized to zero
+   * - Inline comments explaining each parameter
+   * 
+   * If file already exists, does nothing.
+   */
   void createInitialConfigFile() {
     if (std::filesystem::exists(config_file_path_)) {
       std::cout << "Config file already exists: " << config_file_path_ << std::endl;
@@ -318,6 +396,19 @@ class G1PoseEditor {
     std::cout << "Created initial config file: " << config_file_path_ << std::endl;
   }
   
+  /**
+   * @brief Retrieve predefined pose by name
+   * 
+   * Returns joint angles for built-in poses:
+   * - "zero": All joints at 0 (arms at sides)
+   * - "fight_guard": Defensive fighting stance
+   * - "punch_ready": Chambered punch position
+   * - "punch_extended": Full punch extension
+   * - "custom" or unknown: Returns zero pose
+   * 
+   * @param pose_name Name of predefined pose
+   * @return ArmPose structure with joint angles (radians)
+   */
   ArmPose getPredefinedPose(const std::string& pose_name) {
     ArmPose pose;
     
@@ -363,6 +454,19 @@ class G1PoseEditor {
     return pose;
   }
   
+  /**
+   * @brief Load configuration from YAML file and detect changes
+   * 
+   * This function:
+   * 1. Checks file modification timestamp (returns early if unchanged)
+   * 2. Parses YAML configuration
+   * 3. Detects pose name changes and loads predefined poses
+   * 4. Detects individual joint angle adjustments
+   * 5. Initiates smooth transitions for any changes
+   * 
+   * Called periodically (~100ms) from control loop to enable real-time editing.
+   * Uses file timestamp comparison to avoid unnecessary parsing.
+   */
   void loadConfiguration() {
     try {
       if (!std::filesystem::exists(config_file_path_)) {
@@ -467,6 +571,15 @@ class G1PoseEditor {
     }
   }
   
+  /**
+   * @brief Update YAML config file with new pose values
+   * 
+   * Used when switching to a predefined pose - writes the pose's
+   * joint angles back to the config file so user can see and modify them.
+   * 
+   * @param pose_name Name of the pose (for logging)
+   * @param pose ArmPose structure containing joint angles to write
+   */
   void updateConfigFileWithPose(const std::string& pose_name, const ArmPose& pose) {
     try {
       YAML::Node config = YAML::LoadFile(config_file_path_);
@@ -553,10 +666,27 @@ class G1PoseEditor {
     }
   }
 
+  /**
+   * @brief Linear interpolation between two values
+   * 
+   * @param start Starting value
+   * @param end Target value
+   * @param ratio Interpolation factor (0.0 = start, 1.0 = end)
+   * @return Interpolated value
+   */
   double interpolate(double start, double end, double ratio) {
     return start + (end - start) * ratio;
   }
 
+  /**
+   * @brief Set motor command targets from ArmPose structure
+   * 
+   * Extracts joint angles from ArmPose and assigns them to the
+   * appropriate motor command indices (15-28 for arms).
+   * 
+   * @param cmd Motor command structure to update
+   * @param pose ArmPose containing target joint angles
+   */
   void setArmTargets(MotorCommand& cmd, const ArmPose& pose) {
     cmd.q_target.at(LeftShoulderPitch) = pose.left_shoulder_pitch;
     cmd.q_target.at(LeftShoulderRoll) = pose.left_shoulder_roll;
@@ -575,6 +705,17 @@ class G1PoseEditor {
     cmd.q_target.at(RightWristYaw) = pose.right_wrist_yaw;
   }
 
+  /**
+   * @brief Interpolate between two complete arm poses
+   * 
+   * Performs linear interpolation on all 14 arm joints simultaneously
+   * to create smooth transitions between poses.
+   * 
+   * @param start Starting pose
+   * @param end Target pose
+   * @param ratio Interpolation factor (0.0 = start, 1.0 = end)
+   * @return Interpolated ArmPose
+   */
   ArmPose interpolatePose(const ArmPose& start, const ArmPose& end, double ratio) {
     ArmPose result;
     
@@ -597,6 +738,23 @@ class G1PoseEditor {
     return result;
   }
 
+  /**
+   * @brief Main control loop - monitors config and commands robot
+   * 
+   * This function runs at 500Hz (2ms period) and:
+   * 1. Checks for config file changes every ~100ms (50 cycles)
+   * 2. Manages smooth transitions between poses
+   * 3. Commands all motors with appropriate PD gains
+   * 4. Keeps legs at zero position (only controls arms)
+   * 
+   * When transitioning:
+   * - Interpolates between start and target poses
+   * - Clamps interpolation ratio to [0, 1]
+   * - Ends transition when ratio reaches 1.0
+   * 
+   * When holding:
+   * - Maintains current target pose
+   */
   void Control() {
     // Check for configuration changes every 50 control cycles (~100ms)
     static int config_check_counter = 0;
@@ -688,6 +846,27 @@ class G1PoseEditor {
   }
 };
 
+/**
+ * @brief Main function - initializes pose editor and runs continuously
+ * 
+ * Program flow:
+ * 1. Parse command-line arguments (network interface required)
+ * 2. Initialize DDS communication
+ * 3. Create MotionSwitcherClient and deactivate built-in motion services
+ * 4. Create or load configuration file (current_pose.yaml)
+ * 5. Set up publisher for commands and subscriber for state feedback
+ * 6. Create control threads (command writer at 500Hz, control loop at 500Hz)
+ * 7. Run continuously, monitoring config file for changes
+ * 
+ * User can edit current_pose.yaml at any time and robot will smoothly
+ * transition to the new pose.
+ * 
+ * @param argc Number of command-line arguments
+ * @param argv Array of command-line arguments:
+ *   - argv[1]: Network interface (required, e.g., "eth0", "enp0s1")
+ * 
+ * @return 0 on successful completion (never returns in normal operation)
+ */
 int main(int argc, char const *argv[]) {
   if (argc < 2) {
     std::cout << "Usage: g1_pose_editor network_interface_name"
