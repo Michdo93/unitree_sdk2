@@ -102,3 +102,7 @@ target_link_libraries(g1_simple_pose_test unitree_sdk2)
 
 add_executable(g1_simple_pose_test_auto high_level/g1_simple_pose_test_auto.cpp)
 target_link_libraries(g1_simple_pose_test_auto unitree_sdk2)
+
+add_executable(g1_simple_pose_test_auto high_level/g1_arm_sdk_punch.cpp)
+target_link_libraries(g1_arm_sdk_punch unitree_sdk2)
+
