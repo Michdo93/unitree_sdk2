@@ -167,6 +167,10 @@ class G1Example {
   ChannelSubscriberPtr<IMUState_> imutorso_subscriber_;
   ThreadPtr command_writer_ptr_, control_thread_ptr_;
 
+  // MotionSwitcherClient: Manages the robot's motion control mode state
+  // This client allows us to query and change the G1's active motion control mode
+  // (e.g., "damp" mode, "balance" mode, etc.) and release control so our low-level
+  // commands can take effect
   std::shared_ptr<unitree::robot::b2::MotionSwitcherClient> msc_;
 
  public:
@@ -179,16 +183,31 @@ class G1Example {
         mode_machine_(0) {
     ChannelFactory::Instance()->Init(0, networkInterface);
 
-    // try to shutdown motion control-related service
+    // === MOTION SWITCHER: Automatic Mode Release ===
+    // This section handles releasing any active high-level motion control modes
+    // (like "damp", "balance", etc.) so our low-level control can take over.
+    // This is why you DON'T need to manually put the G1 in debug mode!
+    
+    // Create and initialize the motion switcher client
     msc_ = std::make_shared<unitree::robot::b2::MotionSwitcherClient>();
-    msc_->SetTimeout(5.0f);
+    msc_->SetTimeout(5.0f);  // Set 5 second timeout for mode switching operations
     msc_->Init();
-    std::string form, name;
+    
+    // Loop until the robot is in "Release Mode" (no active high-level control)
+    std::string form, name;  // Variables to store current mode info
     while (msc_->CheckMode(form, name), !name.empty()) {
+      // CheckMode() fills 'form' and 'name' with the current active mode
+      // If 'name' is not empty, there's an active mode (e.g., "damp") that needs releasing
+      
       if (msc_->ReleaseMode())
         std::cout << "Failed to switch to Release Mode\n";
-      sleep(5);
+      // ReleaseMode() tells the robot to exit its current high-level control mode
+      // Returns 0 on success, non-zero on failure
+      
+      sleep(5);  // Wait 5 seconds before checking again
     }
+    // Once we exit this loop, the robot is free from high-level control and ready
+    // to receive our low-level motor commands!
 
     // create publisher
     lowcmd_publisher_.reset(new ChannelPublisher<LowCmd_>(HG_CMD_TOPIC));
